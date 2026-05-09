@@ -99,31 +99,6 @@ store_head:
         #     stop_reason = 1;
         #     goto wall_dead;
         # }
-                        # TODO 1:
-        # Wall collision check
-
-        # checks if (next_x < 0);
-        andq %rax, %rax
-        jl wall_dead
-
-        # checks if (next_x >= board_width);
-        irmovq board_width, %rcx
-        mrmovq 0(%rcx), %rcx
-        rrmovq %rax, %rdx
-        subq %rcx, %rdx
-        jge wall_dead
-
-        # checks if (next_y < 0);
-        andq %rbp, %rbp
-        jl wall_dead
-
-        # checks if (next_y >= board_height);
-        irmovq board_height, %rcx
-        mrmovq 0(%rcx), %rcx
-        rrmovq %rbp, %rdx
-        subq %rcx, %rdx
-        jge wall_dead
-
         #
         # Suggested registers:
         #   %rax = next_x
@@ -134,9 +109,35 @@ store_head:
         #   %rax, %rbp, %rcx, %rdx
         # Preserve:
         #   %rsi, %rdi, %r8, %r9, %r10, %r11, %r12, %rbx, %r13
-
-
-
+	
+	#ensures that the snake doesn't phase through walls like that one enemy in my computer graphics assignment did once
+	
+	#check if next x < 0
+	andq %rax, %rax
+	jl wall_dead
+	#rip
+	
+	#don't exit the board bounds
+	irmovq board_width, %rcx
+	mrmovq 0(%rcx), %rcx
+	rrmovq %rax, %rdx
+	subq %rcx, %rdx
+	jge wall_dead
+	
+	#don't hit top of board
+	andq %rbp, %rbp
+	jl wall_dead
+	
+	#don't dig down
+	#don't hit bottom of board
+	irmovq board_height, %rcx
+	mrmovq 0(%rcx), %rcx
+	rrmovq %rbp, %rdx
+	subq %rcx, %rdx
+	jge wall_dead
+	
+	
+	
         irmovq grow_flag, %rax
         irmovq $0, %rcx
         rmmovq %rcx, 0(%rax)
@@ -149,25 +150,6 @@ store_head:
         # if (next_x == food_x[food_index] && next_y == food_y[food_index]) {
         #     grow_flag = 1;
         # }
-
-        # compare next_x with current food_x to see if they intersect
-        mrmovq 0(%r9), %rax
-        irmovq next_head_x, %rdx
-        mrmovq 0(%rdx), %rdx
-        subq %rax, %rdx
-        jne collision_setup
-
-        # compare next_y with current food_y to see if they intersect
-        mrmovq 0(%r10), %rcx
-        irmovq next_head_y, %rdx
-        mrmovq 0(%rdx), %rdx
-        subq %rcx, %rdx
-        jne collision_setup
-
-        # if both are equal then it sets grow_flag to 1
-        irmovq grow_flag, %rax
-        rmmovq %rbx, 0(%rax)
-
         #
         # Suggested registers:
         #   %rax = current food coordinate
@@ -178,6 +160,25 @@ store_head:
         #   %rax, %rcx, %rdx, %rbp
         # Preserve:
         #   %r9, %r10, %r11, %r12, %rsi, %rdi, %r8
+        
+        #are we hitting food (xval)
+        mrmovq 0(%r9), %rax
+        irmovq next_head_x, %rdx
+        mrmovq 0(%rdx), %rdx
+        subq %rax, %rdx
+        jne collision_setup
+        
+        #compare food yvalue
+        mrmovq 0(%r10), %rcx
+        irmovq next_head_y, %rdx
+        mrmovq 0(%rdx), %rdx
+        subq %rcx, %rdx
+        jne collision_setup
+        
+        #if both equal grow flag = 1 now
+        #get longer
+	irmovq grow_flag, %rax
+        rmmovq %rbx, 0(%rax)
 
 collision_setup:
         rrmovq %r11, %rdx
@@ -275,31 +276,6 @@ insert_head:
         #     food_y_ptr += 8;
         # }
         #
-
-        #skips this section if the grow flag is 0
-        irmovq grow_flag, %rax
-        mrmovq 0(%rax), %rax
-        andq %rax, %rax
-        je move_loop
-
-        # increments score
-        irmovq score, %rax
-        mrmovq 0(%rax), %rdx
-        addq %rbx, %rdx
-        rmmovq %rdx, 0(%rax)
-
-        # increments food_index
-        irmovq food_index, %rax
-        mrmovq 0(%rax), %rdx
-        addq %rbx, %rdx
-        rmmovq %rdx, 0(%rax)
-
-        # increments food_x_ptr by 8
-        addq %r13, %r9
-
-        # increments food_y_ptr by 8
-        addq %r13, %r10
-
         # Suggested registers:
         #   %rax = address scratch
         #   %rcx = loaded value or address
@@ -310,6 +286,30 @@ insert_head:
         # Preserve:
         #   %r11, %r12, %rsi, %rdi, %r8
         # Update %r9 and %r10 only if the move actually ate food.
+        
+        #skips if not getting longer
+        irmovq grow_flag, %rax
+        mrmovq 0(%rax), %rax
+        andq %rax, %rax
+        je move_loop
+        
+        #increment score
+        irmovq score, %rax
+        mrmovq 0(%rax), %rdx
+        addq %rbx, %rdx
+        rmmovq %rdx, 0(%rax)
+        
+        #increment food index
+        irmovq food_index, %rax
+        mrmovq 0(%rax), %rdx
+        addq %rbx, %rdx
+        rmmovq %rdx, 0(%rax)
+        
+        #move food x pointer
+        addq %r13, %r9
+        
+        #move food y pointer
+        addq %r13, %r10
 
         jmp move_loop
 
@@ -358,34 +358,6 @@ finish:
         #
         # A conditional move is a clean way to build the 0/1 result value.
         #
-
-        # checks if you are alive (if not skips this section)
-        irmovq alive_flag, %rax
-        mrmovq 0(%rax), %rax
-        subq %rbx, %rax
-        jne ret_finish
-
-        # check if score equals target_score
-        irmovq score, %rax
-        mrmovq 0(%rax), %rax
-
-        irmovq target_score, %rcx
-        mrmovq 0(%rcx), %rcx
-
-        subq %rcx, %rax
-        jne ret_finish
-
-        # sets result_flag to 1
-        irmovq result_flag, %rax
-        rmmovq %rbx, 0(%rax)
-
-        # sets stop_reason to 3
-        irmovq stop_reason, %rax
-        irmovq $3, %rcx
-        rmmovq %rcx, 0(%rax)
-
-ret_finish:
-
         # Suggested registers:
         #   %rax = alive_flag or score
         #   %rcx = target_score or destination address
@@ -396,6 +368,31 @@ ret_finish:
         # Preserve:
         #   the final memory state only; ret is next
 
+	#check if alive
+	#NO necromancy allowed
+	irmovq alive_flag, %rax
+        mrmovq 0(%rax), %rax
+        subq %rbx, %rax
+        jne ret_finish
+        
+        #is score = target score?
+        irmovq score, %rax
+        mrmovq 0(%rax), %rax
+        irmovq target_score, %rcx
+        mrmovq 0(%rcx), %rcx
+        subq %rcx, %rax
+        jne ret_finish
+        
+        #result_flag = 1
+        irmovq result_flag, %rax
+        rmmovq %rbx, 0(%rax)
+
+        #stop_reason = 3 now
+        irmovq stop_reason, %rax
+        irmovq $3, %rcx
+        rmmovq %rcx, 0(%rax)
+        
+ret_finish:
         ret
 
         .pos 0x300
